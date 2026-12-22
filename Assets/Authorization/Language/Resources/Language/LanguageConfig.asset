@@ -200,30 +200,6 @@ MonoBehaviour:
     Value: Loading...
   - Key: "\u8FD4\u56DE\u9996\u9875"
     Value: Back Home
-  - Key: 
-    Value: 
-  - Key: 
-    Value: 
-  - Key: 
-    Value: 
-  - Key: 
-    Value: 
-  - Key: 
-    Value: 
-  - Key: 
-    Value: 
-  - Key: 
-    Value: 
-  - Key: 
-    Value: 
-  - Key: 
-    Value: 
-  - Key: 
-    Value: 
-  - Key: 
-    Value: 
-  - Key: 
-    Value: 
-  - Key: 
-    Value: 
+  - Key: "\u6D4B\u8BD5\u6A21\u5F0F"
+    Value: Test Mode
   CopyConfig: {fileID: 0}

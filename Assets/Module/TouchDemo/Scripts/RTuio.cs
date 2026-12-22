@@ -38,10 +38,8 @@ namespace OBYTouch
     /// <summary>
     /// 将tuio数据转化为屏幕坐标
     /// </summary>
-    public class RTuio : MonoBehaviour
+    public class RTuio : MonoSingle<RTuio>
     {
-        public static RTuio Instance;
-
         [SerializeField]
         private int tuioPort = 3333;
         public TuioServer server;
@@ -63,12 +61,6 @@ namespace OBYTouch
                 tuioPort = value;
                 connect();
             }
-        }
-
-        private void Awake()
-        {
-            Instance = this;
-            DontDestroyOnLoad(this);
         }
 
         private void Start()

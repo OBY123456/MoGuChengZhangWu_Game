@@ -4,8 +4,6 @@ using System.Text;
 using System.IO;
 using UnityEngine;
 
-//namespace Encryption
-//{
 /// <summary>
 /// AES加密
 /// </summary>
@@ -105,7 +103,12 @@ public static class AESEncryption
     /// <param name="AesKey">秘钥</param>
     public static void PlayerSet(string key, string value, string AesKey)
     {
+#if UNITY_ANDROID
         WriteAllText(key, value + "|" + Encrypt(value, AesKey), "", content => IsValidPlayerContent(content, AesKey));
+#else
+        PlayerPrefs.SetString(key, value + "|" + Encrypt(value, AesKey));
+        PlayerPrefs.Save();
+#endif
     }
 
     /// <summary>
@@ -116,13 +119,27 @@ public static class AESEncryption
     /// <returns></returns>
     public static void PlayerGet(string key, string AesKey, ref string V1, ref string V2)
     {
+#if UNITY_ANDROID
         string content = ReadAllText(key, "", text => IsValidPlayerContent(text, AesKey));
-        if (TryDecodePlayerContent(content, AesKey, out string plainText, out string decryptedText))
+        if (TryDecodePlayerContent(content, AesKey, out string androidValue, out string androidDecrypted))
         {
-            V1 = plainText;
-            V2 = decryptedText;
+            V1 = androidValue;
+            V2 = androidDecrypted;
             return;
         }
+#else
+        if (PlayerPrefs.HasKey(key))
+        {
+            string _content = PlayerPrefs.GetString(key);
+            string[] vs = _content.Split('|');
+            if (vs.Length >= 2)
+            {
+                V1 = vs[0];
+                V2 = Decrypt(vs[1], AesKey);
+                return;
+            }
+        }
+#endif
         V1 = string.Empty;
         V2 = " ";
     }
@@ -344,5 +361,3 @@ public static class AESEncryption
         return TimeZoneInfo.ConvertTimeBySystemTimeZoneId(time, "China Standard Time");
     }
 }
-
-//}

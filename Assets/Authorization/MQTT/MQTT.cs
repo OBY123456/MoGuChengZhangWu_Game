@@ -14,7 +14,7 @@ public class MQTT
 {
     MqttClient mqttClient;
 
-    public static readonly string Host = "www.junziboy.com";
+    public static readonly string Host = "api.itaocow.com.cn";
 
     public static readonly int Port = 7020;
 
@@ -46,7 +46,6 @@ public class MQTT
     public  MQTT()
     {
         mqttClient = new MqttClient(Host, Port, false, null);
-        mqttClient.MqttMsgPublishReceived += MqttClient_MqttMsgPublishReceived;
     }
 
     /// <summary>
@@ -58,6 +57,8 @@ public class MQTT
     /// <returns> MqttMsgConnack 状态值</returns>
     public bool ConnectMqtt(string machineCode, string usr,string pwd)
     {
+        mqttClient.MqttMsgPublishReceived -= MqttClient_MqttMsgPublishReceived;
+        mqttClient.MqttMsgPublishReceived += MqttClient_MqttMsgPublishReceived;
         String ClientId = string.Format("{0}|securemode=3,timestamp={1},signmethod=hmacsha1", machineCode, 2524608000000);
         return MqttMsgConnack.CONN_ACCEPTED == mqttClient.Connect(ClientId, usr, pwd, true, 30);
     }
@@ -126,13 +127,17 @@ public class MQTT
     {
         if (mqttClient != null)
         {
+            mqttClient.MqttMsgPublishReceived -= MqttClient_MqttMsgPublishReceived;
             try
             {
                 mqttClient.Disconnect();
             }
-            catch
+            catch (Exception exception)
             {
-                Debug.LogError("远程主机强迫关闭了一个现有的连接");
+                if (mqttClient.IsConnected)
+                {
+                    Debug.LogWarning("[MyMqtt] 关闭连接失败：" + exception.GetType().Name);
+                }
             }
         }
     }
@@ -157,7 +162,6 @@ public class MQTT
             msg = Encoding.UTF8.GetString(bs.ToArray());
             if(!string.IsNullOrEmpty(msg) && !string.IsNullOrWhiteSpace(msg))
             {
-                //Debug.Log("Mqtt:" + msg);
                 MqttEvent.MqttData((Newtonsoft.Json.JsonConvert.DeserializeObject<MQTTMsg>(msg)));
             }
         }

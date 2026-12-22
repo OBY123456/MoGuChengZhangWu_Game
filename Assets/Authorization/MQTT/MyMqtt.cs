@@ -7,132 +7,146 @@ using UnityEngine;
 using Newtonsoft.Json;
 using Encryption;
 using System.Net;
+using System.Threading.Tasks;
 using Authorization = Encryption.Authorization;
 using MqttData;
 
 public class MyMqtt : MonoSingle<MyMqtt>
 {
+    private const float HeartbeatIntervalSeconds = 60f;
     private MQTT mqtt;
 
-    //测试使用的授权唯一码
+    // 后台签发的授权设备编码，用作 MQTT 连接和消息主题。
     string machineCode = string.Empty;
 
     public bool IsNetwork = false;
 
-    protected override void Awake()
+    private static readonly object o = new object();
+
+    private Queue<MQTTMsg> MsgQueue = new Queue<MQTTMsg>();
+
+    private bool hasLoggedReadException;
+
+    private bool TryReadAuthorizedMachineCode(out string result)
     {
-        base.Awake();
-        Loom.Initialize();
-        string V1 = string.Empty;
-        string V2 = string.Empty;
-        AESEncryption.PlayerGet(Authorization.MachineKey, HardwareCodeUtil.GetMac(), ref V1, ref V2);
-        if (V1.Equals(V2))
+        result = string.Empty;
+        try
         {
-            machineCode = V1;
-            Debug.Log("machineCode==" + machineCode);
-            DebugManager.Instance.AddData("设备编码", machineCode);
-            if (!string.IsNullOrEmpty(machineCode))
+            // 授权场景已锁定产品和语言。切换到 Main 后复用该身份，不再重复读取硬件。
+            var identity = Authorization.CurrentIdentity;
+            if (identity == null || !HasAuthorizationKey(identity.MachineKey)) return false;
+
+            string value = string.Empty;
+            string decrypted = string.Empty;
+            AESEncryption.PlayerGet(identity.MachineKey, identity.HardwareCode, ref value, ref decrypted);
+            if (string.IsNullOrWhiteSpace(value) || value == "未授权" ||
+                !string.Equals(value, decrypted, StringComparison.Ordinal)) return false;
+
+            result = value;
+            return true;
+        }
+
+        catch (Exception ex)
+        {
+            if (!hasLoggedReadException)
             {
-                IsGetHostAsync(MQTT.Host, OnGetHostCallBack);
+                hasLoggedReadException = true;
+                Debug.LogWarning("[MyMqtt] 读取本地授权设备编码失败，将重试。原因：" + ex.Message);
             }
-            else
-            {
-                DebugManager.LogError("设备不合法");
-            }
+            return false;
         }
     }
 
-    void OnGetHostCallBack(bool b)
+    private bool HasAuthorizationKey(string key)
     {
-        IsNetwork = b;
-        if (IsNetwork)
-        {
-            if (mqtt == null)
-            {
-                Connet();
-            }
-        }
-        else
-        {
-            if (mqtt != null)
-            {
-                mqtt.DisConnect();
-                mqtt = null;
-            }
-        }
+#if UNITY_ANDROID
+        return AESEncryption.Exists(key);
+#else
+        return PlayerPrefs.HasKey(key);
+#endif
     }
 
-    private void Start()
+    private IEnumerator Start()
     {
-        
+        if (Instance != this || TestModeRuntime.IsRunning) yield break;
+        var retryDelay = new WaitForSecondsRealtime(1f);
+        while (!TryReadAuthorizedMachineCode(out machineCode))
+        {
+            yield return retryDelay;
+            if (TestModeRuntime.IsRunning) yield break;
+        }
+
+        if (DebugManager.Instance != null) DebugManager.Instance.AddData("设备编码", machineCode);
+        MqttEvent.Mqttevent += MqttEvent_Mqttevent;
+
+        double nextHeartbeatTime = 0;
+        while (!TestModeRuntime.IsRunning)
+        {
+            if (mqtt?.IsConnected != true)
+            {
+                Disconnect();
+                var lookup = Dns.GetHostAddressesAsync(MQTT.Host);
+                while (!lookup.IsCompleted) yield return null;
+                if (TestModeRuntime.IsRunning) break;
+                if (lookup.Status == TaskStatus.RanToCompletion && lookup.Result.Length > 0)
+                {
+                    IsNetwork = true;
+                    if (Connect()) nextHeartbeatTime = 0;
+                }
+                else
+                {
+                    _ = lookup.Exception;
+                }
+            }
+
+            double now = Time.realtimeSinceStartup;
+            if (mqtt?.IsConnected == true && now >= nextHeartbeatTime)
+            {
+                Heartbeat();
+                nextHeartbeatTime = now + HeartbeatIntervalSeconds;
+            }
+            yield return retryDelay;
+        }
+
+        MqttEvent.Mqttevent -= MqttEvent_Mqttevent;
+        Disconnect();
     }
 
-    private void IsGetHostAsync(string host, Action<bool> action)
+    private void MqttEvent_Mqttevent(MQTTMsg obj)
+    {
+        MsgQueue.Enqueue(obj);
+    }
+
+    private bool Connect()
     {
         try
         {
-            Dns.BeginGetHostAddresses(host, (ia) =>
+            mqtt = new MQTT();
+            GenUserInfo(machineCode, out string user, out string password);
+            if (mqtt.ConnectMqtt(machineCode, user, password))
             {
-                try
-                {
-                    IPAddress[] iPAddresses = Dns.EndGetHostAddresses(ia);
-                    Loom.QueueOnMainThread(() =>
-                    {
-                        action.Invoke(iPAddresses.Length > 0);
-                        InvokeUtil.Instance.Run(() =>
-                        {
-                            IsGetHostAsync(host, action);
-                        }, 1f);
-                    });
-                }
-                catch
-                {
-                    Loom.QueueOnMainThread(() =>
-                    {
-                        action.Invoke(false);
-                        InvokeUtil.Instance.Run(() =>
-                        {
-                            IsGetHostAsync(host, action);
-                        }, 1f);
-                    });
-                }
-            }, null);
+                mqtt.Subscribe(machineCode);
+                return true;
+            }
         }
-        catch
+        catch (Exception)
         {
-            Loom.QueueOnMainThread(() =>
-            {
-                action.Invoke(false);
-                InvokeUtil.Instance.Run(() =>
-                {
-                    IsGetHostAsync(host, action);
-                }, 1f);
-            });
+            // 网络不可用时由连接循环重试。
         }
-    }
-
-    private void Connet()
-    {
-        mqtt = new MQTT();
-        string usr, pwd;
-        GenUserInfo(machineCode, out usr, out pwd);
-        bool isconnet = mqtt.ConnectMqtt(machineCode, usr, pwd);
-        if (!isconnet)
-        {
-            mqtt.DisConnect();
-            mqtt = null;
-        }
-        else
-        {
-            mqtt.Subscribe(machineCode);
-            CancelInvoke(nameof(Heartbeat));
-            InvokeRepeating(nameof(Heartbeat),0,6);
-        }
+        Disconnect();
+        return false;
     }
 
     private void Heartbeat()
     {
-        Send(MqttData.MsgType.心跳包,string.Empty);
+        try
+        {
+            Send(MsgType.心跳包, string.Empty);
+        }
+        catch (Exception)
+        {
+            Disconnect();
+        }
     }
 
     public void Send(MqttData.MsgType msgType,string data)
@@ -140,18 +154,32 @@ public class MyMqtt : MonoSingle<MyMqtt>
         MQTTMsg msg = new MQTTMsg(msgType,data);
         if(mqtt != null && mqtt.IsConnected && !string.IsNullOrEmpty(machineCode) && msg != null)
         {
-            string temp = JsonConvert.SerializeObject(msg);
-            Debug.Log("发送==" + temp);
-            mqtt.Publish(machineCode, temp);
+            if(Application.platform == RuntimePlatform.Android)
+            {
+                string temp = JsonUtility.ToJson(msg);
+                //Debug.Log("发送==" +temp);
+                mqtt.Publish(machineCode, temp);
+            }
+            else
+            {
+                string temp = JsonConvert.SerializeObject(msg);
+                //Debug.Log("发送==" +temp);
+                mqtt.Publish(machineCode, temp);
+            }
         }
     }
 
     private void OnDestroy()
     {
-        if (mqtt != null)
-        {
-            mqtt.DisConnect();
-        }
+        MqttEvent.Mqttevent -= MqttEvent_Mqttevent;
+        Disconnect();
+    }
+
+    private void Disconnect()
+    {
+        mqtt?.DisConnect();
+        mqtt = null;
+        IsNetwork = false;
     }
 
     public static DateTime GetBeiJingTime()

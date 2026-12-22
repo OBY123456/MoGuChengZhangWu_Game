@@ -132,6 +132,8 @@ GameObject:
   - component: {fileID: 157577631}
   - component: {fileID: 157577630}
   - component: {fileID: 157577629}
+  - component: {fileID: 157577632}
+  - component: {fileID: 157577633}
   m_Layer: 0
   m_Name: Socket
   m_TagString: Untagged
@@ -195,6 +197,33 @@ Transform:
   m_Father: {fileID: 0}
   m_RootOrder: 3
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &157577632
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 157577628}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b897752d896904e45a4c97feeddfa6bd, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  IsNetwork: 0
+--- !u!114 &157577633
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 157577628}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 446989f9a5cb95f46b2d9fb530a901a7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  tuioPort: 3333
+  supportedInputs: 7
 --- !u!1 &165306005
 GameObject:
   m_ObjectHideFlags: 0
