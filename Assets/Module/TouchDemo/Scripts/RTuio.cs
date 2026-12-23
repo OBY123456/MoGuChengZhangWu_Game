@@ -1,3 +1,4 @@
+using Setting.Code;
 using System;
 using TUIOsharp;
 using TUIOsharp.DataProcessors;
@@ -66,6 +67,9 @@ namespace OBYTouch
         private void Start()
         {
             Open();
+#if UNITY_ANDROID && !UNITY_EDITOR
+            OpenAppTool.OpenPackage("io.zs.interact");
+#endif
         }
 
         public void Open()

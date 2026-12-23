@@ -124,12 +124,6 @@ namespace Setting.Code
                     OnZsHandle();
 
                 }
-                else
-                {
-                    result = "找不到交互程序!" + v;
-                    isQuit = true;
-                    Application.Quit();
-                }
             }
         }
 

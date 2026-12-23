@@ -100,11 +100,8 @@ public class ReadyGoPanel : MonoBehaviour
             float hold = index == 3 ? GoHoldDuration : NumberHoldDuration;
             hold = Mathf.Max(hold, ScaleDuration);
             if (clip != null && audioSource != null) hold = Mathf.Max(hold, clip.length);
+            // 已计入音效时长，按真实时间推进，避免音源状态异常时卡住倒计时。
             yield return new WaitForSecondsRealtime(hold);
-            if (clip != null && audioSource != null)
-            {
-                yield return new WaitWhile(() => audioSource != null && audioSource.isPlaying);
-            }
         }
 
         Action callback = onCountdownFinished;
