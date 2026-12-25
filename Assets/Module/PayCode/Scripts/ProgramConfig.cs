@@ -16,8 +16,9 @@ namespace Config
         public int 分辨率Y = 1080;
         public PaymentModel 收费模式;
         public float 费用 = 0.01f;
-        public int ChoosePort = 8060;
+        public int ChoosePort = 8061;
         public int GamePort = 8060;
+        public int PortConfigVersion;
         public float GameDuration = 60f;
         public float QuestionDuration = 10f;
     }
@@ -45,11 +46,7 @@ namespace Config
         {
             base.Awake();
             if (Instance != this) return;
-#if UNITY_STANDALONE_WIN
-            configPath = Path.Combine(Application.streamingAssetsPath, FileName);
-#else
-            configPath = Path.Combine(Application.persistentDataPath, FileName);
-#endif
+            configPath = AESEncryption.GetFilePath(FileName);
             LoadData();
         }
 
@@ -73,12 +70,27 @@ namespace Config
         {
             try
             {
-                if (File.Exists(configPath))
+                string text = AESEncryption.ReadAllText(FileName);
+#if UNITY_ANDROID
+                if (string.IsNullOrWhiteSpace(text))
                 {
-                    string text = FileHandle.ReadAllText(configPath);
-                    if (!string.IsNullOrWhiteSpace(text))
-                        programData = FileHandle.DeserializeObject<ProgramData>(text, true);
+                    string legacyAndroidPath = Path.Combine(Application.persistentDataPath, FileName);
+                    string legacyRootAndroidPath = Path.Combine(AESEncryption.AndroidUrl, FileName);
+                    if (File.Exists(legacyRootAndroidPath))
+                        text = FileHandle.ReadAllText(legacyRootAndroidPath);
+                    if (string.IsNullOrWhiteSpace(text) && File.Exists(legacyAndroidPath))
+                        text = FileHandle.ReadAllText(legacyAndroidPath);
                 }
+#else
+                if (string.IsNullOrWhiteSpace(text))
+                {
+                    string legacyStreamingAssetsPath = Path.Combine(Application.streamingAssetsPath, FileName);
+                    if (File.Exists(legacyStreamingAssetsPath))
+                        text = FileHandle.ReadAllText(legacyStreamingAssetsPath);
+                }
+#endif
+                if (!string.IsNullOrWhiteSpace(text))
+                    programData = FileHandle.DeserializeObject<ProgramData>(text, true);
                 Normalize(programData);
                 SaveData();
             }
@@ -93,8 +105,22 @@ namespace Config
         private static void Normalize(ProgramData data)
         {
             if (data == null) throw new ArgumentException("配置不能为空。");
-            if (data.ChoosePort < 1 || data.ChoosePort > 65535) data.ChoosePort = 8060;
+
+            // PortConfigVersion=1 的设备配置来自旧设置页，可能保存过 8061/8062 等未配对端口。
+            // Game/Choose 的初始协议端口固定为 8061/8060，首次升级时统一迁移，后续版本保留玩家新设置。
+            if (data.PortConfigVersion < 2)
+            {
+                data.ChoosePort = 8061;
+                data.GamePort = 8060;
+                data.PortConfigVersion = 2;
+            }
+            if (data.ChoosePort < 1 || data.ChoosePort > 65535) data.ChoosePort = 8061;
             if (data.GamePort < 1 || data.GamePort > 65535) data.GamePort = 8060;
+            if (data.ChoosePort == data.GamePort)
+            {
+                if (data.ChoosePort == 8060) data.ChoosePort = 8061;
+                else data.GamePort = 8060;
+            }
             if (float.IsNaN(data.GameDuration) || float.IsInfinity(data.GameDuration) || data.GameDuration < 1f) data.GameDuration = 60f;
             if (float.IsNaN(data.QuestionDuration) || float.IsInfinity(data.QuestionDuration) || data.QuestionDuration < 1f) data.QuestionDuration = 10f;
         }
@@ -104,6 +130,8 @@ namespace Config
             if (data == null) throw new ArgumentException("配置不能为空。");
             if (data.ChoosePort < 1 || data.ChoosePort > 65535 || data.GamePort < 1 || data.GamePort > 65535)
                 throw new ArgumentException("端口必须是1～65535的整数。");
+            if (data.ChoosePort == data.GamePort)
+                throw new ArgumentException("Choose端和Game端必须使用不同端口。");
             if (float.IsNaN(data.GameDuration) || float.IsInfinity(data.GameDuration) || data.GameDuration < 1f)
                 throw new ArgumentException("游戏全局时间必须至少1秒。");
             if (float.IsNaN(data.QuestionDuration) || float.IsInfinity(data.QuestionDuration) || data.QuestionDuration < 1f)
@@ -115,13 +143,9 @@ namespace Config
         {
             try
             {
-#if UNITY_STANDALONE_WIN
-                configPath = Path.Combine(Application.streamingAssetsPath, FileName);
-#else
-                configPath = Path.Combine(Application.persistentDataPath, FileName);
-#endif
+                configPath = AESEncryption.GetFilePath(FileName);
                 Normalize(programData);
-                FileHandle.WriteAllText(configPath, FileHandle.SerializeObject(programData, true));
+                AESEncryption.WriteAllText(FileName, FileHandle.SerializeObject(programData, true));
             }
             catch (Exception exception)
             {
