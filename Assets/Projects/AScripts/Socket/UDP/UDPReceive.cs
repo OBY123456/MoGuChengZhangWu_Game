@@ -62,6 +62,8 @@ public class UDPReceive : MonoBehaviour
     {
         if (Instance != this) return;
         started = true;
+        if (Config.ProgramConfig.Instance != null)
+            listenPort = Config.ProgramConfig.Instance.GamePort;
         Init();
     }
 
@@ -198,9 +200,21 @@ public class UDPReceive : MonoBehaviour
             {
                 case ClassEnum.UdpGameName: DispatchToGame(ClassToJson.Parse<UdpGameName>(data.classJson), data, remote); break;
                 case ClassEnum.OrderData: DispatchToGame(ClassToJson.Parse<OrderData>(data.classJson), data, remote); break;
+                case ClassEnum.SettingsData: DispatchToGame(ClassToJson.Parse<SettingsData>(data.classJson), data, remote); break;
             }
         }
         catch (Exception ex) { Debug.LogError("[UDPReceive] 数据解析或游戏事件异常：" + ex, this); }
+    }
+
+    public bool RestartOnPort(int port)
+    {
+        if (port < 1 || port > 65535) return false;
+        listenPort = port;
+        paused = false;
+        StopSocket(false);
+        nextOpenTime = 0f;
+        Init();
+        return socket != null && listenPort == port;
     }
 
     private void DispatchToGame<T>(T value, DataClass data, IPEndPoint remote) where T : class

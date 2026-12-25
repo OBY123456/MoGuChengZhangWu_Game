@@ -1,30 +1,26 @@
-﻿using System.Collections.Generic;
-using UnityEngine;
-using Newtonsoft.Json;
 using System;
+using System.Globalization;
 using System.IO;
-using UnityEngine.UI;
+using Newtonsoft.Json;
 using Sirenix.OdinInspector;
+using UnityEngine;
+using MTFrame.MTEvent;
 
 namespace Config
 {
     [Serializable]
     public class ProgramData
     {
-        /// <summary>
-        /// 是否显示鼠标
-        /// </summary>
         public bool 是否显示鼠标 = true;
-
         public int 分辨率X = 1920;
-
         public int 分辨率Y = 1080;
-
         public PaymentModel 收费模式;
-
         public float 费用 = 0.01f;
+        public int ChoosePort = 8060;
+        public int GamePort = 8060;
+        public float GameDuration = 60f;
+        public float QuestionDuration = 10f;
     }
-
 
     public enum PaymentModel
     {
@@ -32,39 +28,40 @@ namespace Config
         付费模式
     }
 
+    /// <summary>Game 端配置。端口和玩法时长由 Choose 端设置消息同步。</summary>
+    [DefaultExecutionOrder(-11000)]
     public class ProgramConfig : MonoSingle<ProgramConfig>
     {
         public ProgramData programData = new ProgramData();
-        private string File_name = "ProgramConfig.txt";
-        private string Path;
+        public int ChoosePort { get { return programData.ChoosePort; } }
+        public int GamePort { get { return programData.GamePort; } }
+        public float GameDuration { get { return programData.GameDuration; } }
+        public float QuestionDuration { get { return programData.QuestionDuration; } }
+
+        private const string FileName = "ProgramConfig.txt";
+        private string configPath;
 
         protected override void Awake()
         {
             base.Awake();
+            if (Instance != this) return;
 #if UNITY_STANDALONE_WIN
-            Path = Application.streamingAssetsPath + "/" + File_name;
+            configPath = Path.Combine(Application.streamingAssetsPath, FileName);
 #else
-            Path = Application.persistentDataPath + "/" + File_name;
+            configPath = Path.Combine(Application.persistentDataPath, FileName);
 #endif
-            if (File.Exists(Path))
-            {
-                string st = FileHandle.ReadAllText(Path);
-                Debug.Log("配置路径：" + Path);
-                Debug.Log("软件配置：" + st);
-                try
-                {
-                    programData = FileHandle.DeserializeObject<ProgramData>(st,true);
-                }
-                catch
-                {
-                    Debuger.Instance.Init();
-                    Debug.Log("数据格式不对");
-                }
-            }
-            else
-            {
-                SaveData();
-            }
+            LoadData();
+        }
+
+        private void OnEnable()
+        {
+            if (Instance != this) return;
+            EventManager.AddListener(GenericEventEnumType.Message, nameof(SettingsData), OnSettingsMessage);
+        }
+
+        private void OnDisable()
+        {
+            EventManager.RemoveListener(GenericEventEnumType.Message, nameof(SettingsData), OnSettingsMessage);
         }
 
         private void Start()
@@ -72,22 +69,127 @@ namespace Config
             Screen.SetResolution(programData.分辨率X, programData.分辨率Y, FullScreenMode.FullScreenWindow);
         }
 
+        private void LoadData()
+        {
+            try
+            {
+                if (File.Exists(configPath))
+                {
+                    string text = FileHandle.ReadAllText(configPath);
+                    if (!string.IsNullOrWhiteSpace(text))
+                        programData = FileHandle.DeserializeObject<ProgramData>(text, true);
+                }
+                Normalize(programData);
+                SaveData();
+            }
+            catch (Exception exception)
+            {
+                Debug.LogWarning("[ProgramConfig] 读取 Game 配置失败，使用默认值：" + exception.Message, this);
+                programData = new ProgramData();
+                Normalize(programData);
+            }
+        }
+
+        private static void Normalize(ProgramData data)
+        {
+            if (data == null) throw new ArgumentException("配置不能为空。");
+            if (data.ChoosePort < 1 || data.ChoosePort > 65535) data.ChoosePort = 8060;
+            if (data.GamePort < 1 || data.GamePort > 65535) data.GamePort = 8060;
+            if (float.IsNaN(data.GameDuration) || float.IsInfinity(data.GameDuration) || data.GameDuration < 1f) data.GameDuration = 60f;
+            if (float.IsNaN(data.QuestionDuration) || float.IsInfinity(data.QuestionDuration) || data.QuestionDuration < 1f) data.QuestionDuration = 10f;
+        }
+
+        private static void Validate(ProgramData data)
+        {
+            if (data == null) throw new ArgumentException("配置不能为空。");
+            if (data.ChoosePort < 1 || data.ChoosePort > 65535 || data.GamePort < 1 || data.GamePort > 65535)
+                throw new ArgumentException("端口必须是1～65535的整数。");
+            if (float.IsNaN(data.GameDuration) || float.IsInfinity(data.GameDuration) || data.GameDuration < 1f)
+                throw new ArgumentException("游戏全局时间必须至少1秒。");
+            if (float.IsNaN(data.QuestionDuration) || float.IsInfinity(data.QuestionDuration) || data.QuestionDuration < 1f)
+                throw new ArgumentException("下一题切换时间必须至少1秒。");
+        }
+
         [Button("保存")]
         public void SaveData()
         {
+            try
+            {
 #if UNITY_STANDALONE_WIN
-            Path = Application.streamingAssetsPath + "/" + File_name;
+                configPath = Path.Combine(Application.streamingAssetsPath, FileName);
 #else
-            Path = Application.persistentDataPath + "/" + File_name;
+                configPath = Path.Combine(Application.persistentDataPath, FileName);
 #endif
-            string st = FileHandle.SerializeObject(programData,true);
-            FileHandle.WriteAllText(Path,st);
-            Debug.Log("配置路径：" + Path);
-            Debug.Log("软件配置：" + st);
-#if UNITY_EDITOR
-            UnityEditor.AssetDatabase.Refresh();
-#endif
+                Normalize(programData);
+                FileHandle.WriteAllText(configPath, FileHandle.SerializeObject(programData, true));
+            }
+            catch (Exception exception)
+            {
+                Debug.LogWarning("[ProgramConfig] 保存 Game 配置失败：" + exception.Message, this);
+            }
+        }
+
+        private void OnSettingsMessage(EventParamete parameters)
+        {
+            if (parameters == null) return;
+            SettingsData[] messages = parameters.GetParameter<SettingsData>();
+            if (messages == null) return;
+            foreach (SettingsData settings in messages)
+            {
+                if (settings == null || settings.Acknowledgement || settings.Version != 1) continue;
+                ApplySettings(settings);
+                return;
+            }
+        }
+
+        private bool ApplySettings(SettingsData settings)
+        {
+            ProgramData candidate = JsonConvert.DeserializeObject<ProgramData>(JsonConvert.SerializeObject(programData));
+            candidate.ChoosePort = settings.ChoosePort;
+            candidate.GamePort = settings.GamePort;
+            candidate.GameDuration = settings.GameDuration;
+            candidate.QuestionDuration = settings.QuestionDuration;
+
+            int oldGameListenPort = UDPReceive.Instance != null ? UDPReceive.Instance.ListenPort : programData.GamePort;
+            int oldChooseTargetPort = UDPSend.Instance != null ? UDPSend.Instance.ServerPort : programData.ChoosePort;
+
+            try
+            {
+                Validate(candidate);
+                if (UDPReceive.Instance != null && !UDPReceive.Instance.RestartOnPort(candidate.GamePort))
+                    throw new IOException("Game 端监听端口不可用。");
+                if (UDPSend.Instance != null && !UDPSend.Instance.RestartOnPort(candidate.ChoosePort))
+                    throw new IOException("Choose 端目标端口不可用。");
+                programData = candidate;
+                SaveData();
+                SendAcknowledgement(settings);
+                return true;
+            }
+            catch (Exception exception)
+            {
+                if (UDPReceive.Instance != null && UDPReceive.Instance.ListenPort != oldGameListenPort)
+                    UDPReceive.Instance.RestartOnPort(oldGameListenPort);
+                if (UDPSend.Instance != null && UDPSend.Instance.ServerPort != oldChooseTargetPort)
+                    UDPSend.Instance.RestartOnPort(oldChooseTargetPort);
+                Debug.LogWarning("[ProgramConfig] Game 配置未能应用：" + exception.Message, this);
+                return false;
+            }
+        }
+
+        private void SendAcknowledgement(SettingsData settings)
+        {
+            UDPSend sender = UDPSend.Instance;
+            if (sender == null) return;
+            sender.TrySend(ClassEnum.SettingsData, new SettingsData
+            {
+                Version = 1,
+                Revision = settings.Revision,
+                ChoosePort = programData.ChoosePort,
+                GamePort = programData.GamePort,
+                GameDuration = programData.GameDuration,
+                QuestionDuration = programData.QuestionDuration,
+                Acknowledgement = true
+            });
         }
     }
 }
-

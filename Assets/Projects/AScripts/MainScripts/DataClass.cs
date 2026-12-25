@@ -25,6 +25,7 @@ public enum ClassEnum
     GameData,
     OrderData,
     HeartbeatData,
+    SettingsData,
 }
 
 /// <summary>
@@ -105,6 +106,18 @@ public class HeartbeatData
     }
 }
 
+/// <summary>选择端发送给 Game 端的网络和玩法时间配置。</summary>
+public class SettingsData
+{
+    public int Version = 1;
+    public string Revision;
+    public int ChoosePort;
+    public int GamePort;
+    public float GameDuration;
+    public float QuestionDuration;
+    public bool Acknowledgement;
+}
+
 /// <summary>
 /// 统一封装 UDP 数据，classJson 保存具体消息的 JSON。
 /// </summary>
@@ -120,6 +133,7 @@ public static class ClassToJson
             case ClassEnum.GameData: return typeof(GameData);
             case ClassEnum.OrderData: return typeof(OrderData);
             case ClassEnum.HeartbeatData: return typeof(HeartbeatData);
+            case ClassEnum.SettingsData: return typeof(SettingsData);
             default: return null;
         }
     }

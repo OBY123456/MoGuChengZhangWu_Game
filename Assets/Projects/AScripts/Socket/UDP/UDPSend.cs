@@ -36,7 +36,14 @@ public class UDPSend : MonoBehaviour
     [SerializeField] private ConnectionEvent onConnectionChanged = new ConnectionEvent();
 
     // 在线依据来自接收脚本；Socket 和发送目标端口仍由本脚本独立管理。
-    public bool IsConnected => IsReady && UDPReceive.Instance != null && UDPReceive.Instance.HasRecentClient && TryGetServerEndpoint(out _);
+    public bool IsConnected
+    {
+        get
+        {
+            IPEndPoint endpoint;
+            return IsReady && UDPReceive.Instance != null && UDPReceive.Instance.HasRecentClient && TryGetServerEndpoint(out endpoint);
+        }
+    }
     public bool IsReady => socket != null && !paused && isActiveAndEnabled;
     public string ConnectedServerIp => IsConnected && TryGetServerEndpoint(out IPEndPoint endpoint) ? endpoint.Address.ToString() : string.Empty;
     public int ServerPort => serverPort;
@@ -66,6 +73,8 @@ public class UDPSend : MonoBehaviour
     {
         if (Instance != this) return;
         started = true;
+        if (Config.ProgramConfig.Instance != null)
+            serverPort = Config.ProgramConfig.Instance.ChoosePort;
         Init();
     }
 
@@ -125,6 +134,30 @@ public class UDPSend : MonoBehaviour
     public bool TrySend(ClassEnum classEnum, object data)
     {
         return TrySend(ClassToJson.CreateData(classEnum, data));
+    }
+
+    /// <summary>向指定端口发送配置等迁移消息，不要求当前连接状态已经建立。</summary>
+    public bool TrySendToPort(ClassEnum classEnum, object data, int port)
+    {
+        return TrySendToPort(ClassToJson.CreateData(classEnum, data), port);
+    }
+
+    public bool TrySendToPort(DataClass data, int port)
+    {
+        if (!IsReady || port < 1 || port > 65535) return false;
+        ClassEnum classEnum;
+        if (!ClassToJson.TryGetClassEnum(data, out classEnum)) return false;
+
+        string address = manualServerIp;
+        if (string.IsNullOrWhiteSpace(address))
+        {
+            UDPReceive receiver = UDPReceive.Instance;
+            if (receiver != null && receiver.HasRecentClient) address = receiver.ConnectedClientIp;
+        }
+        if (string.IsNullOrWhiteSpace(address)) address = broadcastAddress;
+        IPAddress ip;
+        if (!IPAddress.TryParse(address.Trim(), out ip) || ip.AddressFamily != AddressFamily.InterNetwork) return false;
+        return SendData(data, new IPEndPoint(ip, port));
     }
 
     /// <summary>离线直接跳过；成功仅表示本地发送完成，不代表对方已经执行。</summary>
@@ -219,6 +252,17 @@ public class UDPSend : MonoBehaviour
         // 保留原调用入口，只让下次 Update 立即发出单向发现或心跳。
         nextHeartbeatTime = 0f;
         PublishConnectionState();
+    }
+
+    public bool RestartOnPort(int port)
+    {
+        if (port < 1 || port > 65535) return false;
+        serverPort = port;
+        paused = false;
+        StopSocket();
+        nextSocketOpenTime = 0f;
+        Init();
+        return serverPort == port && socket != null;
     }
 
     public IEnumerator ResetSocket()

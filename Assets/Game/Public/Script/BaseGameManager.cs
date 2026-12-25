@@ -23,7 +23,7 @@ public abstract class BaseGameManager : MonoBehaviour
     public bool WaitForExternalPreparationVoice;
 
     [Header("时间")]
-    [Min(1)] private float GameDuration = 20f;
+    [Min(1)] private float GameDuration = 60f;
     [Min(1)] public float QuestionDuration = 10f;
     [Min(0)] public float NextQuestionInterval = 1f;
 
@@ -75,6 +75,11 @@ public abstract class BaseGameManager : MonoBehaviour
 
     protected virtual void Awake()
     {
+        if (Config.ProgramConfig.Instance != null)
+        {
+            GameDuration = Config.ProgramConfig.Instance.GameDuration;
+            QuestionDuration = Config.ProgramConfig.Instance.QuestionDuration;
+        }
         StopBGM();
         EndPanel.Preload();
         questionTimer = QuestionDuration;
@@ -127,6 +132,11 @@ public abstract class BaseGameManager : MonoBehaviour
         }
 
         IsPreparing = true;
+        if (Config.ProgramConfig.Instance != null)
+        {
+            GameDuration = Config.ProgramConfig.Instance.GameDuration;
+            QuestionDuration = Config.ProgramConfig.Instance.QuestionDuration;
+        }
         StopBGM();
 
         if (nextQuestionRoutine != null)

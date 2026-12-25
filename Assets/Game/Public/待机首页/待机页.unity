@@ -335,6 +335,7 @@ GameObject:
   - component: {fileID: 303017208}
   - component: {fileID: 303017207}
   - component: {fileID: 303017206}
+  - component: {fileID: 303017209}
   m_Layer: 5
   m_Name: Logo
   m_TagString: Untagged
@@ -411,6 +412,39 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 303017204}
   m_CullTransparentMesh: 0
+--- !u!114 &303017209
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 303017204}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d2d60665a4e63a14f8de6b8b57c6cebc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  clickEffectPrefab: {fileID: 0}
+  effectScale: 1
+  clickEffectCamera: {fileID: 0}
+  effectLifeTime: 1
+  m_Interactable: 1
+  targetImage: {fileID: 0}
+  normalSprite: {fileID: 0}
+  pressedSprite: {fileID: 0}
+  disabledSprite: {fileID: 0}
+  englishNormalSprite: {fileID: 0}
+  englishPressedSprite: {fileID: 0}
+  englishDisabledSprite: {fileID: 0}
+  clickInterval: 1
+  pressedDuration: 0.25
+  resetVisualOnDisable: 1
+  m_OnClick:
+    m_PersistentCalls:
+      m_Calls: []
+  m_OnClickWithPoint:
+    m_PersistentCalls:
+      m_Calls: []
 --- !u!1 &309124773
 GameObject:
   m_ObjectHideFlags: 0
